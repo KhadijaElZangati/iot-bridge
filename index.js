@@ -1,74 +1,75 @@
-// 1. IMPORT YOUR TOOLS
-// We need 'express' to build our server and 'axios' to send data.
 const express = require('express');
 const axios = require('axios');
-
-// 2. CREATE THE APP
-// This creates a new 'express' application.
 const app = express();
+const port = process.env.PORT || 3000;
 
-// 3. SET UP MIDDLEWARE
-// This line is essential. It tells 'express' to automatically parse any
-// incoming JSON data. Firebase will send JSON, so this is required.
+// Middleware to parse JSON bodies
 app.use(express.json());
 
-// 4. GET YOUR SECRET UBIDOTS TOKEN
-// This is the secure way to get your token. We will set this in Render later.
-// The code looks for an "Environment Variable" named UBIDOTS_TOKEN.
+// Ubidots API endpoint and device label
+const UBIDOTS_API_URL = 'https://industrial.api.ubidots.com/api/v1.6/devices';
+const UBIDOTS_DEVICE_LABEL = 'esp32_sim'; // This must match the API Label in Ubidots
+
+// Get Ubidots Token from environment variables (IMPORTANT FOR SECURITY)
 const UBIDOTS_TOKEN = process.env.UBIDOTS_TOKEN;
 
-// 5. CREATE YOUR WEBHOOK
-// We are creating a "listener" at the URL path '/webhook'.
-// When Firebase sends a 'POST' request to 'https://your-app.onrender.com/webhook',
-// this code will run.
+// Ensure the token is set
+if (!UBIDOTS_TOKEN) {
+  console.error('Error: UBIDOTS_TOKEN environment variable is not set.');
+  process.exit(1); // Exit if critical env var is missing
+}
+
+// Webhook endpoint to receive data from Supabase
 app.post('/webhook', async (req, res) => {
+    try {
+        const supabasePayload = req.body;
+        console.log('Received data from Supabase:', supabasePayload);
 
-  // 6. GET THE DATA FROM FIREBASE
-  // 'req.body' contains the JSON data that Firebase sent.
-  // This will be the object: { "temperature": 24, "heartRate": 60, ... }
-  const dataFromFirebase = req.body;
+        // --- NEW CODE STARTS HERE ---
+        // Supabase sends a full payload; we only need the 'record' (new data)
+        const sensorData = supabasePayload.record;
 
-  // We can log it to our Render server logs just to see it.
-  console.log('Received data from Firebase:', dataFromFirebase);
+        // Construct the payload for Ubidots
+        // Ubidots expects an array of objects for multiple variables
+        const ubidotsPayload = {
+            temperature: sensorData.temperature,
+            heartRate: sensorData.heartRate,
+            oxygenLevel: sensorData.oxygenLevel
+        };
+        // --- NEW CODE ENDS HERE ---
 
-  // 7. PREPARE TO SEND DATA TO UBIDOTS
-  // This is the Ubidots device label from your PDF.
-  const ubidotsDeviceLabel = 'esp32_sim';
-  const ubidotsUrl = `https://industrial.api.ubidots.com/api/v1.6/devices/${ubidotsDeviceLabel}/`;
+        // Send data to Ubidots
+        await axios.post(
+            `${UBIDOTS_API_URL}/${UBIDOTS_DEVICE_LABEL}/`, // Ubidots endpoint for a specific device
+            ubidotsPayload, // Send the newly formatted payload
+            {
+                headers: {
+                    'X-Auth-Token': UBIDOTS_TOKEN,
+                    'Content-Type': 'application/json'
+                }
+            }
+        );
 
-  // 8. FORWARD THE DATA
-  try {
-    // We use 'axios' to send a 'POST' request to the Ubidots URL.
-    // We send the 'dataFromFirebase' as the body.
-    // We must include the 'X-Auth-Token' header with our secret token.
-    const response = await axios.post(ubidotsUrl, dataFromFirebase, {
-      headers: {
-        'X-Auth-Token': UBIDOTS_TOKEN,
-        'Content-Type': 'application/json'
-      }
-    });
+        console.log('Successfully forwarded data to Ubidots for device:', UBIDOTS_DEVICE_LABEL);
+        res.status(200).send('Data forwarded to Ubidots');
 
-    console.log('Successfully forwarded data to Ubidots:', response.data);
-
-    // 9. SEND A SUCCESS RESPONSE
-    // We send a "200 OK" status back to Firebase to let it know
-    // we successfully received the data.
-    res.status(200).send('Data forwarded to Ubidots');
-
-  } catch (error) {
-    // 10. HANDLE ERRORS
-    // If anything goes wrong (e.g., Ubidots token is wrong),
-    // we log the error and tell Firebase something failed.
-    console.error('Error sending data to Ubidots:', error.message);
-    res.status(500).send('Error forwarding data');
-  }
+    } catch (error) {
+        console.error('Error sending data to Ubidots:', error.message);
+        // Log the full error response from Ubidots if available
+        if (error.response) {
+            console.error('Ubidots API Response Data:', error.response.data);
+            console.error('Ubidots API Response Status:', error.response.status);
+        }
+        res.status(500).send('Error forwarding data');
+    }
 });
 
-// 11. START THE SERVER
-// This is the code that starts our server.
-// It uses 'process.env.PORT' because Render provides its own port.
-// The '|| 3000' is just for testing on your local computer.
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server is running and listening on port ${PORT}`);
+// Basic route for health check (optional)
+app.get('/', (req, res) => {
+    res.status(200).send('IoT Bridge is running!');
+});
+
+// Start the server
+app.listen(port, () => {
+    console.log(`Server is running and listening on port ${port}`);
 });
