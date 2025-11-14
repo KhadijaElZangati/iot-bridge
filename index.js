@@ -7,7 +7,7 @@ const port = process.env.PORT || 3000;
 app.use(express.json());
 
 // Ubidots API endpoint and device label
-const UBIDOTS_API_URL = 'https://industrial.api.ubidots.com/api/v1.6/devices';
+const UBIDOTS_API_URL = 'https://industrial.api.ubidots.com/api/v1.6/devices'; 
 const UBIDOTS_DEVICE_LABEL = 'esp32_sim'; // This must match the API Label in Ubidots
 
 // Get Ubidots Token from environment variables (IMPORTANT FOR SECURITY)
@@ -23,25 +23,25 @@ if (!UBIDOTS_TOKEN) {
 app.post('/webhook', async (req, res) => {
     try {
         const supabasePayload = req.body;
-        console.log('Received data from Supabase:', supabasePayload);
+        console.log('Received data from Supabase:', JSON.stringify(supabasePayload));
 
-        // --- NEW CODE STARTS HERE ---
-        // Supabase sends a full payload; we only need the 'record' (new data)
         const sensorData = supabasePayload.record;
 
-        // Construct the payload for Ubidots
-        // Ubidots expects an array of objects for multiple variables
+        // --- FINAL REVISED CODE STARTS HERE ---
+        // Ubidots expects a direct JSON object where keys are variable labels
+        // when sending to devices/{DEVICE_LABEL} endpoint.
         const ubidotsPayload = {
             temperature: sensorData.temperature,
             heartRate: sensorData.heartRate,
             oxygenLevel: sensorData.oxygenLevel
         };
-        // --- NEW CODE ENDS HERE ---
+        // --- FINAL REVISED CODE ENDS HERE ---
 
         // Send data to Ubidots
+        // Using the devices/{DEVICE_LABEL} endpoint for a JSON object payload
         await axios.post(
-            `${UBIDOTS_API_URL}/${UBIDOTS_DEVICE_LABEL}/`, // Ubidots endpoint for a specific device
-            ubidotsPayload, // Send the newly formatted payload
+            `${UBIDOTS_API_URL}/${UBIDOTS_DEVICE_LABEL}`, // Corrected URL (no trailing slash, no /values)
+            ubidotsPayload, // Send the newly formatted JSON object payload
             {
                 headers: {
                     'X-Auth-Token': UBIDOTS_TOKEN,
@@ -57,7 +57,7 @@ app.post('/webhook', async (req, res) => {
         console.error('Error sending data to Ubidots:', error.message);
         // Log the full error response from Ubidots if available
         if (error.response) {
-            console.error('Ubidots API Response Data:', error.response.data);
+            console.error('Ubidots API Response Data:', JSON.stringify(error.response.data));
             console.error('Ubidots API Response Status:', error.response.status);
         }
         res.status(500).send('Error forwarding data');
