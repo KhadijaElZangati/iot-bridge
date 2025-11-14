@@ -27,7 +27,6 @@ app.post('/webhook', async (req, res) => {
 
         const sensorData = supabasePayload.record;
 
-        // --- FINAL REVISED CODE STARTS HERE ---
         // Ubidots expects a direct JSON object where keys are variable labels
         // when sending to devices/{DEVICE_LABEL} endpoint.
         const ubidotsPayload = {
@@ -35,7 +34,6 @@ app.post('/webhook', async (req, res) => {
             heartRate: sensorData.heartRate,
             oxygenLevel: sensorData.oxygenLevel
         };
-        // --- FINAL REVISED CODE ENDS HERE ---
 
         // Send data to Ubidots
         // Using the devices/{DEVICE_LABEL} endpoint for a JSON object payload
